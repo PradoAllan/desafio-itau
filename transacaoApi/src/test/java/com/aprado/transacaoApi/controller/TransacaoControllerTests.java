@@ -61,6 +61,15 @@ public class TransacaoControllerTests {
     }
 
     @Test 
+    public void shouldIgnoreUnknownJsonFields() throws Exception {
+        String transacao = """
+                {"valor": 42.0, "dataHora": "2020-08-07T12:34:56.789-03:00", "newField": "ignored"}
+            """;
+        ResultActions response = performTransacaoPost(transacao);
+        response.andExpect(status().isCreated());
+    }
+
+    @Test 
     public void shouldNotAddTransacaoWithNegativeValue() throws Exception {
         String transacao = """
                 {"valor": -42.42, "dataHora": "2020-08-07T12:34:56.789-03:00"}
