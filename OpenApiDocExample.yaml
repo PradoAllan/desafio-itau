@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+    title: API de Transacao Desafio ITAU
+    version: 1.0.0
+paths:
+    /estatistica:
+        get:
+            summary: Calcula as estatísticas das transações que aconteceram dentro de uma janela tempo.
+            description: |
+                A janela de tempo tem um padrão de 60 segundos, mas pode ser configurável dentro da aplicação.
+            responses: 
+                '200':
+                    description: API respondendo com as estatísticas
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties: 
+                                  count:
+                                    type: integer
+                                    example: 10
+                                  sum:
+                                    type: number
+                                    example: 1234.56
+                                  avg:
+                                    type: number
+                                    example: 123.456
+                                  min:
+                                    type: number
+                                    example: 12.34
+                                  max:
+                                    type: number
+                                    example: 123.56
+                            examples:
+                                comTransações:
+                                    summary: Quando há transações dentro da janela
+                                    value: 
+                                        count: 10
+                                        sum: 1234.56
+                                        avg: 123.456
+                                        min: 12.34
+                                        max: 123.56
+                                semTransações:
+                                    summary: Quando não há transações dentro da janela
+                                    value: 
+                                        count: 0
+                                        sum: 0
+                                        avg: 0
+                                        min: 0
+                                        max: 0
+
+
+
+# openapi: 3.1.0
+# info:
+#   title: API de Exemplo
+#   version: 1.0.0
+# paths:
+#   /ping:
+#     get:
+#       summary: Verifica se a API está no ar
+#       responses:
+#         '200':
+#           description: API respondendo
+#           content:
+#             application/json:
+#               schema:
+#                 type: object
+#                 properties:
+#                   status:
+#                     type: string
+#                     example: ok
