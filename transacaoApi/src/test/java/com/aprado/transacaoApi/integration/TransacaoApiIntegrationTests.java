@@ -75,7 +75,7 @@ public class TransacaoApiIntegrationTests {
     }
 
     @Test
-    public void shouldNotReturnAnyStatistics() throws Exception {
+    public void shouldReturnUnprocessableEntityStatusAndNotAddNewTransacao() throws Exception {
         String transacao = """
             {"valor": 123.45, "dataHora": "%s"}
             """.formatted(OffsetDateTime.now().plusSeconds(10L));
@@ -91,7 +91,7 @@ public class TransacaoApiIntegrationTests {
     }
 
     @Test 
-    public void shouldReturnStatisticsAfterInterval() throws Exception {
+    public void shouldIgnoreTransacoesOutsideTheWindow() throws Exception {
         postTransacoes(List.of(5.0, 15.0, 10.0), OffsetDateTime.now().minusSeconds(STATISTICS_TIME + 10L));
         postTransacoes(List.of(5.0, 15.0, 10.0), OffsetDateTime.now().minusSeconds(STATISTICS_TIME - 20L));
 
@@ -101,5 +101,21 @@ public class TransacaoApiIntegrationTests {
             .andExpect(jsonPath("$.avg").value(10))
             .andExpect(jsonPath("$.min").value(5))
             .andExpect(jsonPath("$.max").value(15));
+    }
+
+    @Test
+    public void shouldIgnoreUnknownJsonFields() throws Exception {
+        String transacao = """
+            {"valor": 123.45, "dataHora": "%s", "newField": "ignored"}
+            """.formatted(OffsetDateTime.now());
+        ResultActions response = postTransacao(transacao);
+        response.andExpect(status().is(201));
+
+        mockMvc.perform(get("/estatistica"))
+            .andExpect(jsonPath("$.count").value(1))
+            .andExpect(jsonPath("$.sum").value(123.45))
+            .andExpect(jsonPath("$.avg").value(123.45))
+            .andExpect(jsonPath("$.min").value(123.45))
+            .andExpect(jsonPath("$.max").value(123.45));
     }
 }
