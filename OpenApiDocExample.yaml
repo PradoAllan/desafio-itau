@@ -70,3 +70,79 @@ paths:
 #                   status:
 #                     type: string
 #                     example: ok
+
+# Gerado pelo springdoc automaticamente. Não escrevi nenhuma annotation.
+# openapi: 3.1.0
+# info:
+#   title: OpenAPI definition
+#   version: v0
+# servers:
+# - url: http://localhost:8080
+#   description: Generated server url
+# paths:
+#   /transacao:
+#     post:
+#       tags:
+#       - transacao-controller
+#       operationId: createTransacao
+#       requestBody:
+#         content:
+#           application/json:
+#             schema:
+#               $ref: "#/components/schemas/TransacaoDTO"
+#         required: true
+#       responses:
+#         "200":
+#           description: OK
+#     delete:
+#       tags:
+#       - transacao-controller
+#       operationId: deleteTransacao
+#       responses:
+#         "200":
+#           description: OK
+#   /estatistica:
+#     get:
+#       tags:
+#       - estatistica-controller
+#       operationId: generateStatistics
+#       responses:
+#         "200":
+#           description: OK
+#           content:
+#             '*/*':
+#               schema:
+#                 $ref: "#/components/schemas/EstatisticaDTO"
+# components:
+#   schemas:
+#     TransacaoDTO:
+#       type: object
+#       properties:
+#         valor:
+#           type: number
+#           format: double
+#           minimum: 0
+#         dataHora:
+#           type: string
+#           format: date-time
+#       required:
+#       - dataHora
+#       - valor
+#     EstatisticaDTO:
+#       type: object
+#       properties:
+#         count:
+#           type: integer
+#           format: int64
+#         sum:
+#           type: number
+#           format: double
+#         avg:
+#           type: number
+#           format: double
+#         min:
+#           type: number
+#           format: double
+#         max:
+#           type: number
+#           format: double
