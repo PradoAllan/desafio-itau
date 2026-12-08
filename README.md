@@ -19,6 +19,7 @@ Todas as transações são mantidas **em memória**, sem banco de dados e sem ca
 | --- | --- |
 | Java | 25 |
 | Spring Boot | 4.1.1 |
+| springdoc-openapi | 3.2.1 |
 | Gradle | wrapper incluso no projeto |
 
 ## Pré-requisitos
@@ -50,6 +51,22 @@ java -jar build/libs/transacaoApi-0.0.1-SNAPSHOT.jar
 ```bash
 ./gradlew test
 ```
+
+---
+
+## Documentação da API
+
+Com a aplicação rodando no profile padrão:
+
+| URL | O que é |
+| --- | --- |
+| `http://localhost:8080/swagger-ui.html` | Swagger UI: página interativa para ler e testar os endpoints |
+| `http://localhost:8080/v3/api-docs` | Documento OpenAPI em JSON |
+| `http://localhost:8080/v3/api-docs.yaml` | O mesmo documento em YAML |
+
+O documento é **gerado a partir do código** pelo springdoc, a cada inicialização. Não existe um arquivo OpenAPI versionado no repositório.
+
+No profile `prod`, essas três URLs ficam desligadas (ver [Configuração](#configuração)).
 
 ---
 
@@ -138,6 +155,29 @@ A aplicação também importa um arquivo `.env` opcional na raiz do projeto.
 STATISTICS_TIME=120 ./gradlew bootRun
 ```
 
+### Profiles
+
+| Profile | Arquivo | Documentação da API | Rotas do Actuator no Swagger UI |
+| --- | --- | --- | --- |
+| padrão | `application.properties` | ligada | sim |
+| `prod` | `application-prod.properties` | desligada | — |
+
+O arquivo de cada profile contém apenas o que muda em relação ao `application.properties`, que é sempre carregado.
+
+Para ativar o profile `prod`:
+
+```bash
+SPRING_PROFILES_ACTIVE=prod ./gradlew bootRun
+```
+
+No PowerShell:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "prod"; .\gradlew.bat bootRun
+```
+
+> `SPRING_PROFILES_ACTIVE` não pode ser definido no `.env`: o arquivo é carregado via `spring.config.import`, e o Spring Boot não permite ativar profiles a partir de um arquivo importado.
+
 ---
 
 ## Arquitetura
@@ -156,7 +196,7 @@ Controller  →  Service  →  Repository
 | `dto` | Contrato com o cliente, na entrada e na saída |
 | `model` | Conceito de domínio, independente de HTTP |
 | `handler` | Tratamento centralizado de exceções |
-| `config` | Beans de infraestrutura |
+| `config` | Beans de infraestrutura e as informações gerais da documentação OpenAPI |
 
 A separação entre DTO e model existe para desacoplar o contrato público do domínio: o formato da API pode mudar sem afetar as regras, e campos internos nunca são expostos nem aceitos acidentalmente do cliente.
 
@@ -212,6 +252,39 @@ Todas as dependências chegam por construtor, com campos `final`. Isso torna as 
 
 O caminho de escrita (`POST /transacao`) registra apenas `DEBUG`, sem o valor da transação. Em contexto financeiro, valores em log são dado sensível, sujeito a política de retenção e acesso. Operações destrutivas e raras, como o `DELETE`, são registradas em `INFO` com a contagem de registros afetados, porque são eventos que precisam ser reconstituíveis depois.
 
+### Documentação gerada pelo código, e não escrita à mão
+
+A API já existia e não há outro time esperando o contrato para começar a trabalhar, então não havia motivo para escrever o YAML antes do código. Gerar o documento a partir do código tem uma vantagem direta: ele não fica desatualizado, porque rotas, tipos e parte das regras saem do próprio código.
+
+O springdoc só enxerga assinaturas e annotations, nunca o corpo dos métodos. Por isso, o que é decidido em tempo de execução, como o `201` do `POST` (definido via `ResponseEntity`) e o `400`/`422` do handler global, precisa ser declarado com `@ApiResponse`. Sem essa declaração, o documento mostrava `200` e não citava os erros.
+
+O custo é o volume de annotations nos controllers. A separação delas em interfaces está no roadmap.
+
+### Regras do DTO: deduzidas quando possível, descritas quando não
+
+As annotations do Bean Validation viram restrições no schema automaticamente: `@NotNull` vira `required`, e `@PositiveOrZero` vira `minimum: 0`. A regra e a documentação vêm da mesma annotation, então não têm como divergir.
+
+O `@PastOrPresent` do `dataHora` não tem equivalente: o limite seria "agora", e o documento é estático, gerado uma única vez na inicialização. Essa regra está escrita na `description` do campo, via `@Schema`, junto com o formato esperado. O `example` do campo usa offset `-03:00` para deixar claro que o fuso faz parte do valor.
+
+### A documentação é para quem consome a API
+
+O documento OpenAPI descreve o contrato HTTP, para quem faz requisições. Detalhes de operação ficam fora dele:
+
+- o nome da variável `STATISTICS_TIME` não aparece; o documento só informa que a janela é de 60 segundos por padrão e pode variar conforme o ambiente;
+- as rotas do Actuator, usadas por balanceadores, orquestradores e monitoramento, e não pelos clientes da API, aparecem no Swagger UI apenas no profile padrão, que é usado pelo próprio time.
+
+### Documentação desligada em produção
+
+O Swagger UI e o `/v3/api-docs` são endpoints da aplicação: em produção, eles entregariam um mapa completo da API, com uma tela pronta para disparar requisições. Como esta API não tem consumidores externos que dependam disso, o profile `prod` desliga os dois.
+
+### Versão da API vinda do build
+
+A `version` do documento vem do `build.gradle`. O `springBoot { buildInfo() }` grava `META-INF/build-info.properties` no jar durante o build, o Spring Boot expõe esse arquivo como o bean `BuildProperties`, e o `DocsConfig` usa esse bean. A versão é declarada em um único lugar e também é registrada em `INFO` no startup.
+
+A alternativa, `processResources` com `expand` no `application.properties`, foi descartada porque o motor de templates do Groovy também tentaria resolver o placeholder `${STATISTICS_TIME:60}`, que deve ser resolvido pelo Spring, e não no build.
+
+Consequência aceita: a versão do documento é a do build (`0.0.1-SNAPSHOT`) e muda a cada release, mesmo que o contrato não mude.
+
 ---
 
 ## Requisitos obrigatórios
@@ -235,7 +308,7 @@ O caminho de escrita (`POST /transacao`) registra apenas `DEBUG`, sem o valor da
 | 4 | Observabilidade | 🚧 parcial |
 | 5 | Performance | ❌ |
 | 6 | Tratamento de erros | ✅ |
-| 7 | Documentação da API | ❌ |
+| 7 | Documentação da API | ✅ |
 | 8 | Documentação do sistema | ✅ este arquivo |
 | 9 | Configurações | ✅ |
 
@@ -270,18 +343,33 @@ Spring Boot Actuator habilitado. Pendente: definir explicitamente quais endpoint
 
 O corpo das respostas de erro é vazio, para respeitar o contrato dos endpoints obrigatórios; o detalhe de quais campos falharam vai para o log, não para o cliente.
 
+### 7. Documentação da API
+
+OpenAPI 3.1 gerado pelo springdoc e exibido no Swagger UI (ver [Documentação da API](#documentação-da-api)):
+
+- endpoints agrupados por `@Tag`, com `summary`, `description` e todos os status possíveis declarados via `@ApiResponse`;
+- `GET /estatistica` com dois exemplos de resposta inteira: com transações e sem transações na janela;
+- DTOs com `@Schema`: descrição e exemplo em cada campo, e as regras que o schema não consegue expressar descritas em texto;
+- título, descrição e versão da API definidos no `DocsConfig`, com a versão vinda do build;
+- desligada no profile `prod`.
+
 ### 9. Configurações
 
 Janela de estatísticas externalizada, com precedência de variável de ambiente sobre o arquivo de propriedades, e log do valor efetivo no startup.
+
+Profile `prod` para as configurações de produção, hoje restrito a desligar a documentação da API.
 
 ---
 
 ## Roadmap
 
 - [ ] Completar a suíte de testes (ver seção acima)
-- [ ] Corrigir o handler genérico, que hoje converte `415` em `500`
+- [ ] Corrigir o handler genérico, que hoje converte `415` e `406` em `500`
 - [ ] `Dockerfile` com multi-stage build
 - [ ] Expor endpoints do Actuator de forma explícita
-- [ ] OpenAPI / Swagger UI
+- [x] OpenAPI / Swagger UI
+- [ ] Separar as annotations de documentação dos controllers em interfaces
+- [ ] Teste que falha quando o contrato OpenAPI muda sem intenção
+- [ ] Alinhar a versão do springdoc ao Spring Boot 4.1 (a 3.2.1 declara Spring Boot 4.2)
 - [ ] Medição de performance
 - [ ] Correlation ID via MDC
