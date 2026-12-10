@@ -107,7 +107,7 @@ public class TransacaoApiIntegrationTests {
     public void shouldIgnoreUnknownJsonFields() throws Exception {
         String transacao = """
             {"valor": 123.45, "dataHora": "%s", "newField": "ignored"}
-            """.formatted(OffsetDateTime.now());
+            """.formatted(OffsetDateTime.now().minusSeconds(2L));
         ResultActions response = postTransacao(transacao);
         response.andExpect(status().is(201));
 
