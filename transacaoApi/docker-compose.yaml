@@ -1,0 +1,12 @@
+services:
+  transacao-api:
+    container_name: desafio-itau
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      STATISTICS_TIME: ${STATISTICS_TIME}
+    ports:
+      - 8080:8080
+    restart: unless-stopped
+      
