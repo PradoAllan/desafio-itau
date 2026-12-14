@@ -5,7 +5,8 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      STATISTICS_TIME: ${STATISTICS_TIME}
+      STATISTICS_TIME: ${STATISTICS_TIME:-60}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
     ports:
       - 8080:8080
     restart: unless-stopped

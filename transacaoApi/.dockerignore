@@ -1,12 +1,9 @@
-# Lista branca: ignora tudo e libera só o que o build precisa.
-# Arquivo novo na pasta (ex.: outro .env, credenciais) fica fora por padrão.
+# Tiramos tudo e depois liberamos o que queremos
 *
 
-# Gradle wrapper e definição do projeto
 !gradlew
 !gradle
 !settings.gradle
 !build.gradle
 
-# Código-fonte
 !src
