@@ -21,10 +21,12 @@ Todas as transações são mantidas **em memória**, sem banco de dados e sem ca
 | Spring Boot | 4.1.1 |
 | springdoc-openapi | 3.2.1 |
 | Gradle | wrapper incluso no projeto |
+| Imagem Docker | `eclipse-temurin` 25 (JDK no build, JRE na execução) |
 
 ## Pré-requisitos
 
-- JDK 25 instalado e no `PATH`
+- Para rodar com Gradle: JDK 25 instalado e no `PATH`
+- Para rodar com Docker: Docker com o Compose; não é preciso ter JDK instalado
 - Nenhum serviço externo: a aplicação não depende de banco, cache ou fila
 
 ## Como executar
@@ -51,6 +53,40 @@ java -jar build/libs/transacaoApi-0.0.1-SNAPSHOT.jar
 ```bash
 ./gradlew test
 ```
+
+## Como executar com Docker
+
+Os comandos abaixo rodam a partir da pasta `transacaoApi/`, onde estão o `Dockerfile` e o `docker-compose.yaml`.
+
+```bash
+docker compose up --build
+```
+
+A aplicação sobe em `http://localhost:8080`, no profile `prod`, com a documentação da API desligada. O build da imagem roda a suíte de testes: se algum teste falhar, a imagem não é gerada.
+
+A configuração chega ao container por variáveis de ambiente. O Compose lê os valores de um arquivo `.env` opcional, na mesma pasta:
+
+| Variável | Padrão no Compose | O que faz |
+| --- | --- | --- |
+| `STATISTICS_TIME` | `60` | Tamanho da janela de estatísticas, em segundos |
+| `SPRING_PROFILES_ACTIVE` | `prod` | Profile ativo. Use `default` para ligar a documentação da API |
+
+```bash
+# .env
+STATISTICS_TIME=120
+SPRING_PROFILES_ACTIVE=default
+```
+
+Mudar o `.env` não exige rebuild: `docker compose up` sobe a mesma imagem com a nova configuração.
+
+Sem o Compose:
+
+```bash
+docker build -t transacao-api .
+docker run --rm -p 8080:8080 -e STATISTICS_TIME=120 -e SPRING_PROFILES_ACTIVE=prod transacao-api
+```
+
+> Com `docker run`, nada define o profile por padrão: sem `-e SPRING_PROFILES_ACTIVE=prod`, a aplicação sobe no profile padrão, com a documentação ligada.
 
 ---
 
@@ -176,7 +212,9 @@ No PowerShell:
 $env:SPRING_PROFILES_ACTIVE = "prod"; .\gradlew.bat bootRun
 ```
 
-> `SPRING_PROFILES_ACTIVE` não pode ser definido no `.env`: o arquivo é carregado via `spring.config.import`, e o Spring Boot não permite ativar profiles a partir de um arquivo importado.
+> Ao rodar com Gradle, `SPRING_PROFILES_ACTIVE` não pode ser definido no `.env`: o arquivo é carregado via `spring.config.import`, e o Spring Boot não permite ativar profiles a partir de um arquivo importado.
+>
+> Com o Docker Compose, pode. Quem lê o `.env` é o Compose, que entrega o valor ao container como variável de ambiente; o Spring nem chega a ver o arquivo (ver [Como executar com Docker](#como-executar-com-docker)).
 
 ---
 
@@ -285,6 +323,42 @@ A alternativa, `processResources` com `expand` no `application.properties`, foi 
 
 Consequência aceita: a versão do documento é a do build (`0.0.1-SNAPSHOT`) e muda a cada release, mesmo que o contrato não mude.
 
+### Imagem em dois estágios
+
+O primeiro estágio, sobre `eclipse-temurin:25-jdk`, compila o projeto com o Gradle wrapper. O segundo, sobre `eclipse-temurin:25-jre`, recebe apenas o jar executável. Compilador, Gradle, código-fonte e cache de dependências ficam fora da imagem final: ela é menor, tem menos superfície de ataque, e o resultado não depende do JDK instalado na máquina de quem builda.
+
+O JDK do estágio de build precisa ser o 25: o `toolchain` do `build.gradle` exige essa versão, e o projeto não tem um resolvedor de toolchains configurado para baixar outra.
+
+### Camadas ordenadas para o cache
+
+Os arquivos que definem as dependências (`gradlew`, `gradle/`, `settings.gradle` e `build.gradle`) são copiados antes do código-fonte, e um `./gradlew dependencies` baixa o Gradle e as dependências numa camada própria. Uma mudança no código invalida apenas as camadas a partir do `COPY src`; o download só se repete quando a configuração do build muda.
+
+### `.dockerignore` em lista branca
+
+O Docker não lê o `.gitignore`. O `.dockerignore` ignora tudo e libera apenas os cinco itens que o build usa. Um arquivo novo na pasta, como um `.env` ou uma credencial, fica fora do contexto de build por padrão, mesmo que um `COPY` mais amplo seja escrito no futuro.
+
+### Testes rodando no build da imagem
+
+O estágio de build usa `./gradlew build`, e não `bootJar`, então a imagem só é gerada se a suíte passar. Custo aceito: o build fica mais lento. Num pipeline de CI que já rode os testes antes, `bootJar` evitaria executá-los duas vezes.
+
+### Processo sem root
+
+A imagem cria um usuário e um grupo próprios e roda a aplicação com eles. A API não precisa de privilégio algum: lê o jar, escuta numa porta acima de 1024 e escreve apenas em `/tmp`. O jar continua pertencendo ao `root`, então a aplicação consegue lê-lo, mas não alterá-lo. Se a aplicação for comprometida, o invasor herda um usuário que não instala pacotes nem modifica a aplicação.
+
+### Configuração fora da imagem
+
+O `Dockerfile` não define nenhuma variável de configuração: a mesma imagem serve a qualquer ambiente, e os valores entram na execução. A porta continua declarada com `EXPOSE`, porque ela é um fato da aplicação, e não do ambiente.
+
+O Compose declara cada variável com valor padrão, como `${STATISTICS_TIME:-60}`. Sem o padrão, uma variável ausente chegaria ao container como string vazia; o Spring trata vazio como valor definido, ignora o `60` do `application.properties` e falha ao converter `""` para `long`. Custo aceito: o padrão de 60 segundos está escrito em dois lugares.
+
+### `prod` como profile padrão no Compose
+
+Quem sobe pelo Compose sem configurar nada recebe o profile `prod`, com a documentação desligada; ligá-la exige um pedido explícito. Ressalva: o Spring não valida o nome do profile. Um valor com erro de digitação sobe sem o `prod` e, portanto, com a documentação ligada, sem aviso.
+
+### Sem `HEALTHCHECK`
+
+O comando de um `HEALTHCHECK` roda dentro do container, e a imagem `eclipse-temurin:25-jre` não tem `curl` nem `wget`. Instalar um deles aumentaria a imagem e deixaria uma ferramenta de rede à disposição de um invasor. Além disso, o Docker sozinho não reinicia um container marcado como `unhealthy`, e o Kubernetes ignora o `HEALTHCHECK` da imagem em favor das próprias probes. A verificação ficou de fora; o endpoint para ela já existe em `/actuator/health`.
+
 ---
 
 ## Requisitos obrigatórios
@@ -303,7 +377,7 @@ Consequência aceita: a versão do documento é a do build (`0.0.1-SNAPSHOT`) e 
 | # | Extra | Status |
 | --- | --- | --- |
 | 1 | Testes automatizados | 🚧 parcial |
-| 2 | Containerização | ❌ |
+| 2 | Containerização | ✅ |
 | 3 | Logs | ✅ |
 | 4 | Observabilidade | 🚧 parcial |
 | 5 | Performance | ❌ |
@@ -321,6 +395,16 @@ Cobertura atual:
 - **`@SpringBootTest`** de integração, exercitando o fluxo completo de ponta a ponta
 
 Pendente: congelar o relógio com `Clock.fixed` para verificar o limite calculado, fixar a semântica da borda da janela e cobrir erros de protocolo (corpo ausente, `Content-Type` inválido, campo desconhecido).
+
+### 2. Containerização
+
+Ver [Como executar com Docker](#como-executar-com-docker) e as decisões a partir de [Imagem em dois estágios](#imagem-em-dois-estágios):
+
+- `Dockerfile` multi-stage: JDK 25 para compilar, JRE 25 para rodar;
+- camadas ordenadas para reaproveitar o cache de dependências;
+- `.dockerignore` em lista branca;
+- aplicação rodando com um usuário sem privilégios;
+- `docker-compose.yaml` com a configuração vinda de variáveis de ambiente e `prod` como profile padrão.
 
 ### 3. Logs
 
@@ -365,7 +449,11 @@ Profile `prod` para as configurações de produção, hoje restrito a desligar a
 
 - [ ] Completar a suíte de testes (ver seção acima)
 - [ ] Corrigir o handler genérico, que hoje converte `415` e `406` em `500`
-- [ ] `Dockerfile` com multi-stage build
+- [x] `Dockerfile` com multi-stage build
+- [ ] Tirar a versão do nome do jar no `Dockerfile` (hoje, mudar a `version` do `build.gradle` quebra o `COPY`)
+- [ ] `HEALTHCHECK` sem instalar ferramentas de rede na imagem
+- [ ] UID numérico no `USER`, para orquestradores que exigem `runAsNonRoot`
+- [ ] Layered jar do Spring Boot, para que um rebuild troque só a camada do código
 - [ ] Expor endpoints do Actuator de forma explícita
 - [x] OpenAPI / Swagger UI
 - [ ] Separar as annotations de documentação dos controllers em interfaces
