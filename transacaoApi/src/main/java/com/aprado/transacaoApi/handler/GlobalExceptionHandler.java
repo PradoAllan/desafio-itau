@@ -11,17 +11,25 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
-@RestControllerAdvice 
+import com.aprado.transacaoApi.config.metrics.ResponseStatusMetrics;
+
+@RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    
+    private final ResponseStatusMetrics metrics;
+
+    public GlobalExceptionHandler(ResponseStatusMetrics metrics) {
+        this.metrics = metrics;
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Void> transacaoNotValid(MethodArgumentNotValidException e) {
         // aqui faz sentido informarmos o objeto que ele tentou desserializar?
         // Isto é, faz sentido printar o objeto?
         StringBuilder sb = new StringBuilder("It was not possible to complete the transaction -> ");
         for (FieldError error: e.getFieldErrors()) {
+            metrics.registerValidationViolation(error.getField(), error.getCode());
             sb.append(error.getField());
             sb.append(": ");
             sb.append(error.getDefaultMessage());

@@ -1,6 +1,7 @@
 package com.aprado.transacaoApi.controller;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +18,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.aprado.transacaoApi.config.metrics.ResponseStatusMetrics;
 import com.aprado.transacaoApi.dto.TransacaoDTO;
 import com.aprado.transacaoApi.service.TransacaoService;
 
@@ -28,6 +30,9 @@ public class TransacaoControllerTests {
 
     @MockitoBean 
     private TransacaoService transacaoServiceMock;
+
+    @MockitoBean
+    private ResponseStatusMetrics responseStatusMetricsMock;
 
     private ResultActions performTransacaoPost(String json) throws Exception {
         return mockMvc.perform(post("/transacao")
@@ -49,6 +54,7 @@ public class TransacaoControllerTests {
         TransacaoDTO captured = captor.getValue();
         assertThat(captured.valor()).isEqualTo(123.45);
         assertThat(captured.dataHora()).isAtSameInstantAs(OffsetDateTime.parse("2020-08-07T12:34:56.789-03:00"));
+        verifyNoInteractions(responseStatusMetricsMock);
     }
 
     @Test 
@@ -76,6 +82,7 @@ public class TransacaoControllerTests {
             """;
         ResultActions response = performTransacaoPost(transacao);
         response.andExpect(status().is(422));
+        verify(responseStatusMetricsMock).registerValidationViolation("valor", "PositiveOrZero");
     }
 
     @Test 
@@ -85,6 +92,7 @@ public class TransacaoControllerTests {
             """;
         ResultActions response = performTransacaoPost(transacao);
         response.andExpect(status().is(422));
+        verify(responseStatusMetricsMock).registerValidationViolation("dataHora", "PastOrPresent");
     }
 
     @Test 
@@ -94,6 +102,7 @@ public class TransacaoControllerTests {
             """;
         ResultActions response = performTransacaoPost(transacao);
         response.andExpect(status().is(422));
+        verify(responseStatusMetricsMock).registerValidationViolation("valor", "NotNull");
     }
 
     @Test 
@@ -103,6 +112,7 @@ public class TransacaoControllerTests {
             """;
         ResultActions response = performTransacaoPost(transacao);
         response.andExpect(status().is(422));
+        verify(responseStatusMetricsMock).registerValidationViolation("dataHora", "NotNull");
     }
 
     @Test 

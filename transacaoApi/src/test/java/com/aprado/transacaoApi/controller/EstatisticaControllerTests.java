@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.aprado.transacaoApi.config.metrics.ResponseStatusMetrics;
 import com.aprado.transacaoApi.dto.EstatisticaDTO;
 import com.aprado.transacaoApi.service.EstatisticaService;
 
@@ -22,6 +23,10 @@ public class EstatisticaControllerTests {
 
     @MockitoBean
     private EstatisticaService estatisticaServiceMock;
+
+    // O GlobalExceptionHandler entra em todo @WebMvcTest e depende desta classe.
+    @MockitoBean
+    private ResponseStatusMetrics responseStatusMetricsMock;
 
     @Test 
     public void shouldReturnCorrectStatistics() throws Exception {
